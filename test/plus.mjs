@@ -28,6 +28,29 @@ console.log('static server:', BASE);
 
 const results = [];
 const check = (name, cond, extra) => results.push({ name, pass: !!cond, extra });
+
+// ---- 缓存清理纯函数：绝不能删掉当前在用（版本号最大）的缓存 ----
+{
+  const core = await import(new URL('../www/js/plus-core.js', import.meta.url));
+  const fn = core.staleCacheNames;
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+  const cur = (sw.match(/const CACHE = '(inkreader-v\d+)'/) || [])[1];
+  // 关键点：无论 declared 传什么（哪怕是僵化的 v11），版本号最大的 v30 绝不能被删
+  {
+    const stale = fn(['inkreader-v11', 'inkreader-v29', 'inkreader-v30'], 'inkreader-v11');
+    check('缓存清理：声明名落后时仍保留最新版本（不再自毁）',
+      !stale.includes('inkreader-v30') && stale.includes('inkreader-v29'), stale);
+  }
+  check('缓存清理：声明名与最新一致时只删旧的',
+    JSON.stringify(fn(['inkreader-v28', 'inkreader-v29', 'inkreader-v30'], 'inkreader-v30').sort()) === JSON.stringify(['inkreader-v28', 'inkreader-v29']));
+  check('缓存清理：无版本化缓存返回空', fn(['other-cache', 'x']).length === 0);
+  check('缓存清理：只有一份缓存时不删', fn(['inkreader-v30'], 'inkreader-v11').length === 0);
+  check('缓存清理：非版本化键不误删', !fn(['fonts', 'images', 'inkreader-v30']).some((k) => k !== 'inkreader-v29' && !/^inkreader-v\d+$/.test(k)));
+  check('app.js 不再写死 v11 缓存名', !/swCacheName: 'inkreader-v11'/.test(app) && /swCacheName: \(\) => activeSwCacheName/.test(app));
+  check('SW 激活消息同步当前缓存名给清理逻辑', /activeSwCacheName = e\.data\.cache/.test(app));
+  check('当前缓存版本来自 sw.js CACHE', /inkreader-v\d+/.test(cur || ''), { cur });
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- ② 源码级接线检查 ----------------

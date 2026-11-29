@@ -38,18 +38,18 @@ console.log('=== 红杉 全功能自测（设置 / 统计打卡 / 聚合 / 书�
 
 // ---------- 1. 设置默认值 ----------
 ok(DEFAULT_SETTINGS.checkinGoalMin === 10, '默认打卡阈值 = 10 分钟');
-ok(DEFAULT_SETTINGS.shelfGroupByTag === false, '默认书架不按类型分组');
+ok(DEFAULT_SETTINGS.shelfGroupByCat === false, '默认书架不按类型分组');
 ok(DEFAULT_SETTINGS.translateProvider === 'none', 'AI 引擎默认关闭（可选、非强制）');
 ok('translateLlmBase' in DEFAULT_SETTINGS && 'translateLlmModel' in DEFAULT_SETTINGS, 'AI 引擎含接口地址 / 模型默认项');
 
 // ---------- 2. 设置读写往返 ----------
 const s = loadSettings();
 s.checkinGoalMin = 15;
-s.shelfGroupByTag = true;
+s.shelfGroupByCat = true;
 saveSettings(s);
 const s2 = loadSettings();
 ok(s2.checkinGoalMin === 15, '设置写入后读回 checkinGoalMin = 15');
-ok(s2.shelfGroupByTag === true, '设置写入后读回 shelfGroupByTag = true');
+ok(s2.shelfGroupByCat === true, '设置写入后读回 shelfGroupByCat = true');
 ok(s2.fontSize === DEFAULT_SETTINGS.fontSize, '其它默认项未被破坏（fontSize 保持默认 ' + DEFAULT_SETTINGS.fontSize + '）');
 
 // ---------- 3. 阅读计时 / 打卡阈值（用“今天”自洽，不依赖具体星期）----------

@@ -64,7 +64,14 @@ check('五份法律文案口径一致：均含本地提醒说明', /本地阅读
 check('三份权限说明均声明 POST_NOTIFICATIONS', /POST_NOTIFICATIONS/.test(app) && /POST_NOTIFICATIONS/.test(docsLegal) && /POST_NOTIFICATIONS/.test(siteLegal));
 check('送审注入说明补充纯本机通知', /纯本机系统通知/.test(gate));
 check('隐私政策版本已 +1', /POLICY_VERSION = '2'/.test(privacy));
-check('版本升级到 40 / 1.5.5', /versionCode 40/.test(gradle) && /versionName "1\.5\.5"/.test(gradle));
+// 通用断言：只要求不低于引入每日提醒的 40/1.5.5，后续正常升版不误报
+{
+  const vc = Number((gradle.match(/versionCode\s+(\d+)/) || [])[1]);
+  const vn = (gradle.match(/versionName\s+"([^"]+)"/) || [])[1] || '';
+  const parts = vn.split('.').map(Number);
+  const ge155 = parts[0] > 1 || (parts[0] === 1 && (parts[1] > 5 || (parts[1] === 5 && parts[2] >= 5)));
+  check('build.gradle versionCode≥40 且 versionName≥1.5.5', Number.isFinite(vc) && vc >= 40 && ge155, { vc, vn });
+}
 check('法律文案无「第三方 API Key / 遥测」肯定式残留', !/支持配置第三方 API Key/.test(app + docsLegal + siteLegal) && !/进行遥测上报/.test(app + docsLegal + siteLegal));
 
 // ---------------- ③ 浏览器行为 ----------------
@@ -135,6 +142,8 @@ try {
   const scheduled = calls.filter((c) => c[0] === 'schedule').pop();
   check('主提醒按 21:00 排程且为每日重复', scheduled && scheduled[1].notifications[0].id === 2101 && scheduled[1].notifications[0].schedule.repeats === true && scheduled[1].notifications[0].schedule.every === 'day', scheduled && scheduled[1].notifications[0]);
   check('通知文案不含书籍内容且提示点击续读', scheduled && /点这条直接接着读/.test(scheduled[1].notifications[0].body));
+  check('通知文案的分钟数取自打卡阈值（默认 10）', scheduled && /10 分钟就够/.test(scheduled[1].notifications[0].body), scheduled && scheduled[1].notifications[0].body);
+  check('通知文案用插值而非写死（源码级）', /\$\{goalMin\} 分钟就够/.test(fs.readFileSync(path.join(ROOT, 'js/daily-pact.js'), 'utf8')));
   check('时间字段随开关展开', !(await page.$eval('#reminder-fields', (n) => n.classList.contains('hidden'))));
 
   await page.click('#set-reminder-second');

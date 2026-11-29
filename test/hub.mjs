@@ -50,13 +50,31 @@ const errors = [];
 
 // ---- 源码级 ----
 const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
+const hubSrc = fs.readFileSync(path.join(ROOT, 'js/hub.js'), 'utf8');
+const hubCss = fs.readFileSync(path.join(ROOT, 'css/hub.css'), 'utf8');
+const plusSrc = fs.readFileSync(path.join(ROOT, 'js/plus.js'), 'utf8');
 const assets = (sw.match(/const ASSETS = \[([\s\S]*?)\];/) || [])[1] || '';
 const reuse = (sw.match(/const REUSE = \[([\s\S]*?)\]\.concat/) || [])[1] || '';
 const cv = Number((sw.match(/const CACHE = 'inkreader-v(\d+)'/) || [])[1]);
-step('SW≥v26', cv >= 26, { cv });
+step('SW≥v30', cv >= 30, { cv });
 step('hub.css/hub.js 在 ASSETS', assets.includes("css/hub.css") && assets.includes("js/hub.js"));
 step('hub.js 不在 REUSE', !reuse.includes("js/hub.js"));
-step('app.js import mountHub 并暴露 __INK_HUB', /import \{ mountHub \}/.test(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8')) && /window\.__INK_HUB/.test(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8')));
+step('app.js import mountHub 并暴露 __INK_HUB', /import \{ mountHub \}/.test(appSrc) && /window\.__INK_HUB/.test(appSrc));
+// 主题必须与 app.js 的 THEMES 一致：旧版多出无效的 paper/sepia，点下去是坏按钮
+{
+  const idsInApp = Array.from(appSrc.match(/\{ id: '(ink|simple|night)', name:/g) || []).map((m) => m.match(/'(ink|simple|night)'/)[1]);
+  const idsInHub = Array.from(hubSrc.match(/\{ id: '(ink|simple|night|paper|sepia)', label:/g) || []).map((m) => m.match(/'(ink|simple|night|paper|sepia)'/)[1]);
+  step('工具箱主题与设置页一致（3 套，无 paper/sepia 无效值）',
+    idsInApp.length === 3 && idsInHub.length === 3 && idsInApp.every((x) => idsInHub.includes(x)) && !idsInHub.some((x) => ['paper', 'sepia'].includes(x)),
+    { idsInApp, idsInHub });
+}
+// 底部百分比只出现一次：plus-meta 不带 percent、progress 不带 percent、chip 保留
+step('左下 plus-meta 只显示约剩时长（无重复百分比）', /约剩 \$\{core\.formatMinutes\(remain\)\}/.test(plusSrc) && !/lastPct\.toFixed\(0\).*约剩/.test(plusSrc));
+step('底部 progress 不再重复百分比', /\$\('progress'\)\.textContent = `第\$\{ci \+ 1\}\/\$\{currentBook\.chapters\.length\}章 · 第\$\{pi \+ 1\}\/\$\{total\}页`/.test(appSrc));
+// 面板高度稳定 + 窄屏标签自适应，切 tab 不再跳动/不被挤出滚动条
+step('面板设 min-height 稳定高度', /min-height: min\(58vh, 460px\)/.test(hubCss));
+step('分类标签 flex 自适应收缩（不撑出横向滚动）', /flex: 1 1 0; min-width: 0/.test(hubCss));
 
 const ctx = await browser.createBrowserContext();
 const page = await ctx.newPage();
@@ -112,6 +130,18 @@ try {
   const opened = await page.evaluate(() => document.getElementById('hub-root').classList.contains('hub-on'));
   step('点入口面板打开', opened);
 
+  // 面板布局：6 标签一屏放下（不横向溢出），切 tab 高度稳定（不再上下跳动）
+  const layout = await page.evaluate(() => {
+    const row = document.querySelector('.hub-tabs');
+    const panel = document.getElementById('hub-panel');
+    return {
+      scrollW: row ? row.scrollWidth : 0,
+      clientW: row ? row.clientWidth : 0,
+      h1: panel ? Math.round(panel.getBoundingClientRect().height) : 0,
+    };
+  });
+  step('六个分类标签一屏放下（无横向溢出）', layout.scrollW <= layout.clientW + 1, layout);
+
   // 目录分类：两章可点
   const tocItems = await page.evaluate(() => document.querySelectorAll('#hub-panel .hub-body .hub-item').length);
   step('目录分类渲染章节', tocItems >= 2, { tocItems });
@@ -144,6 +174,12 @@ try {
   await wait(150);
   const fsAfter = await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--r-font-size').trim());
   step('显示分类字号步进器生效', fsBefore !== fsAfter, { fsBefore, fsAfter });
+  const h2 = await page.evaluate(() => Math.round(document.getElementById('hub-panel').getBoundingClientRect().height));
+  step('切到内容更多的「显示」分类面板高度不跳动', Math.abs(h2 - layout.h1) <= 2, { h1: layout.h1, h2 });
+
+  // 显示分类主题按钮：必须是 3 个有效值（旧的 paper/sepia 会设成不存在的主题）
+  const themeBtns = await page.evaluate(() => Array.from(document.querySelectorAll('#hub-panel .hub-seg button')).map((b) => b.textContent.trim()));
+  step('主题只有 3 个且与设置页一致', themeBtns.length === 3 && themeBtns.join('|') === '墨水|简约|夜览', themeBtns);
 
   // 朗读分类：播放本页调原生桥 speak
   await page.evaluate(() => {
@@ -158,6 +194,28 @@ try {
   await wait(200);
   const spoke = await page.evaluate(() => window.__ttsCalls.slice());
   step('朗读分类「播放本页」调用 TTS', spoke.length >= 1, spoke);
+
+  // 统计分类：此前 stats() 直接透传原始 byBook 对象，两个指标恒为「—」
+  await page.evaluate(() => {
+    const t = Array.from(document.querySelectorAll('.hub-tab')).find((b) => b.dataset.tab === 'stats');
+    if (t) t.click();
+  });
+  await wait(150);
+  const statsCells = await page.evaluate(() => Array.from(document.querySelectorAll('#hub-panel .hub-stat strong')).map((n) => n.textContent.trim()));
+  step('统计分类显示真实今日时长与连续天数（非「—」）',
+    statsCells.length === 2 && statsCells.every((x) => x !== '—' && !!x), statsCells);
+
+  // 翻页分类：打开时高亮当前生效模式（送审版 gaze 刻意隐藏，不在工具箱列）
+  await page.evaluate(() => {
+    const t = Array.from(document.querySelectorAll('.hub-tab')).find((b) => b.dataset.tab === 'flip');
+    if (t) t.click();
+  });
+  await wait(150);
+  const flipState = await page.evaluate(() => {
+    const btns = Array.from(document.querySelectorAll('#hub-panel .hub-seg button'));
+    return { active: btns.filter((b) => b.classList.contains('active')).map((b) => b.textContent.trim()), total: btns.length };
+  });
+  step('翻页分类高亮且仅高亮一个当前模式', flipState.active.length === 1 && flipState.total === 3, flipState);
 
   step('无 JS 运行时报错', errors.length === 0, errors);
 } catch (e) {

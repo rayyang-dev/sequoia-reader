@@ -33,6 +33,9 @@
 #hub-panel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 71;
   max-height: min(76vh, 640px);
+  /* 最小高度：避免切 tab 时面板高度随内容量上下跳动（目录内容少→面板矮，显示内容多→面板高）。
+     固定下沿后，标签行与内容区位置稳定，手指连续点不同分类不会「追着面板跑」。 */
+  min-height: min(58vh, 460px);
   display: none;
   flex-direction: column;
   background: var(--bar-bg);
@@ -65,7 +68,9 @@
 }
 .hub-tabs::-webkit-scrollbar { display: none; }
 .hub-tab {
-  flex: 1 0 auto; min-width: 62px;
+  /* 6 个标签在 412px 窄屏必须一屏放下：用 flex:1 1 0 让它们等分收缩，
+     min-width:0 允许小于内容宽；旧的 1 0 auto + min-width:62px 会把整行撑出横向滚动条。 */
+  flex: 1 1 0; min-width: 0;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   padding: 8px 6px; border: 0; border-radius: 10px;
   background: transparent; color: inherit; cursor: pointer;
@@ -152,6 +157,8 @@
 @media (max-width: 480px) {
   .hub-head { padding: 12px 14px 8px; }
   .hub-body { padding: 12px 14px 18px; }
-  .hub-tab { min-width: 58px; }
+  .hub-tabs { gap: 2px; padding: 0 8px 10px; }
+  .hub-tab { padding: 8px 2px; }
   .hub-tab .hub-tab-label { font-size: 11px; }
+  .hub-tab .hub-tab-ico { font-size: 16px; }
 }

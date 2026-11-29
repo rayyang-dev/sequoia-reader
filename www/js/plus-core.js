@@ -416,3 +416,24 @@ export function acceptGazeSignal(o) {
   if (now - (Number(s.lastAcceptedAt) || 0) < 900) return false;   // 一次回扫只翻一页
   return true;
 }
+
+/* =======================================================================
+ * 8. 离线缓存清理：按版本号保留最新缓存
+ * ===================================================================== */
+/**
+ * 从 caches.keys() 的结果里挑出该删的旧缓存。
+ * 「当前缓存」由版本号最大者决定，不依赖 app.js 里可能漂移的常量——
+ * 旧实现比对固定字符串（sw 已升到 v30、常量还停在 v11），点清理会把在用缓存删掉。
+ * declaredName 为可选的 app 侧当前缓存名，仅作额外保留（即使它不是最大版本）。
+ */
+export function staleCacheNames(keys, declaredName) {
+  const versioned = (Array.isArray(keys) ? keys : [])
+    .filter((k) => /^inkreader-v\d+$/.test(k))
+    .map((k) => ({ name: k, ver: Number(k.match(/v(\d+)$/)[1]) }));
+  if (!versioned.length) return [];
+  const maxVer = Math.max.apply(null, versioned.map((x) => x.ver));
+  const declared = typeof declaredName === 'string' ? declaredName : '';
+  return versioned
+    .filter((x) => x.ver < maxVer && x.name !== declared)
+    .map((x) => x.name);
+}

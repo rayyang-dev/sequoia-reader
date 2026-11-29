@@ -360,7 +360,9 @@ export function mountReaderPlus(ctx) {
     });
     const meta = $('plus-meta');
     if (meta) {
-      meta.textContent = lastPct >= 100 ? '已读完' : `${lastPct.toFixed(0)}% · 约剩 ${core.formatMinutes(remain)}`;
+      // 百分比只在右下角常驻 chip（#pro-pct）显示一次；这里原先也带 percent，
+      // 与底部 #progress 的百分比、chip 的百分比一行里重复三次。改为只留独有的剩余时长。
+      meta.textContent = lastPct >= 100 ? '已读完' : `约剩 ${core.formatMinutes(remain)}`;
       meta.classList.toggle('hidden', !document.body.classList.contains('reader-active'));
     }
     const ticks = $('plus-ticks');
@@ -811,7 +813,11 @@ export function mountReaderPlus(ctx) {
     if (typeof caches === 'undefined') { ctx.showToast && ctx.showToast('当前环境没有离线缓存'); return; }
     try {
       const keys = await caches.keys();
-      const stale = keys.filter((k) => k.startsWith('inkreader-v') && k !== ctx.swCacheName);
+      // 保留策略委托给 plus-core 的纯函数：按版本号最大值判定当前缓存，
+      // 不再比对 app.js 传入的固定字符串（曾停在 v11，导致点一次清理就删掉在用的 v30）。
+      const declared = typeof ctx.swCacheName === 'function' ? (ctx.swCacheName() || '') : (ctx.swCacheName || '');
+      const stale = core.staleCacheNames(keys, declared);
+      if (!keys.some((k) => /^inkreader-v\d+$/.test(k))) { ctx.showToast && ctx.showToast('没有需要清理的旧缓存'); return; }
       await Promise.all(stale.map((k) => caches.delete(k)));
       ctx.showToast && ctx.showToast(stale.length ? `已清理 ${stale.length} 份旧缓存` : '没有需要清理的旧缓存');
     } catch (e) { ctx.showToast && ctx.showToast('清理失败：' + e.message); }

@@ -44,8 +44,14 @@
 // 绝不能进 REUSE；index.html / js/app.js / js/store.js / js/release-gate.js / js/privacy-consent.js 均变更，
 // 其中 js/store.js 原本在 REUSE 里，必须摘出，否则升级时旧缓存的 DEFAULT_SETTINGS 缺提醒字段。
 // 法律文案已同步（app.js 三份 + docs/site 两份 POLICY_VERSION=2），须 +1 触发页面重载。
-const CACHE = 'inkreader-v29';
-const PREV_CACHE = 'inkreader-v28';
+// v30：工具箱展示修复——hub.js 主题去掉无效的 paper/sepia、hub.css 面板 min-height 稳定高度 +
+// 标签窄屏自适应、app.js 底部进度去重复百分比、plus.js 左下只留约剩时长。
+// v31：系统审查修复——plus-core.js 新增 staleCacheNames 纯函数（清理缓存按版本号保留最新，
+// 不再删在用缓存）、app.js 缓存名改由 SW 消息同步、hub.js 统计/翻页 tab 补数据接线与当前态、
+// daily-pact.js 通知文案跟随打卡阈值。变更的 app.js/plus.js/plus-core.js/hub.js/daily-pact.js
+// 本就不在 REUSE，仍须 +1 触发页面重载。
+const CACHE = 'inkreader-v31';
+const PREV_CACHE = 'inkreader-v30';
 // 巨大的、永不改变的第三方库走 cache-first（首次拉取后固化）；
 // 应用自身脚本/css 走 network-first，永远取 APK 内最新，杜绝旧缓存覆盖新代码。
 const VENDOR = [

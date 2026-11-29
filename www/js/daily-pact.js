@@ -208,10 +208,12 @@ export async function reschedule() {
     for (const slot of slots) {
       const t = parseTime(slot.time);
       if (!slot.time || !t) continue;
+      // 阈值必须跟随设置页的打卡目标：卡片写「读 30 分钟」而通知写「10 分钟就够」会直接毁掉契约感。
+      const goalMin = Math.max(1, Number(settings.checkinGoalMin) || 10);
       notifications.push({
         id: slot.id,
         title: '红杉阅读 · 今天读了吗？',
-        body: '10 分钟就够，别断在今天。点这条直接接着读 →',
+        body: `${goalMin} 分钟就够，别断在今天。点这条直接接着读 →`,
         channelId: CHANNEL_ID,
         autoCancel: true,
         schedule: { at: nextAt(t, now), repeats: true, every: 'day', allowWhileIdle: true },

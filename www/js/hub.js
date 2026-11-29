@@ -12,9 +12,13 @@ const TABS = [
   { id: 'stats', label: '统计', icon: '◔' },
 ];
 
+// 主题必须与 app.js 的 THEMES 完全一致：app.js 只认 ink / simple / night 三套。
+// 旧版这里多写了 paper / sepia（设置页从没这两套），点下去会把 data-theme 设成无效值，
+// 结果既没有对应样式、设置页色板也无法高亮——属于「按钮能点但功能是坏的」。
+// 改动时务必同步 app.js 的 THEMES 与 THEME_PREVIEW，否则再次出现同样的假按钮。
 const THEMES = [
-  { id: 'ink', label: '墨水' }, { id: 'paper', label: '简约' },
-  { id: 'night', label: '夜览' }, { id: 'sepia', label: '米黄' },
+  { id: 'ink', label: '墨水' }, { id: 'simple', label: '简约' },
+  { id: 'night', label: '夜览' },
 ];
 
 function el(tag, attrs, children) {
@@ -215,8 +219,10 @@ export function mountHub() {
   function renderFlip(body, h) {
     const s = section('自动翻页', '朗读时避免同时开自动翻页，以免重复翻页');
     const seg = el('div', { class: 'hub-seg' });
+    const current = h.autoModeNow ? h.autoModeNow() : 'off'; // 打开时高亮真实生效的模式，不再让三个按钮全灭
     [{ id: 'off', label: '关闭' }, { id: 'timed', label: '定时' }, { id: 'adaptive', label: '跟节奏' }].forEach((m) => {
       const b = el('button', { type: 'button', text: m.label });
+      if (m.id === current) b.classList.add('active');
       b.addEventListener('click', () => { h.autoMode(m.id); h.toast('自动翻页：' + m.label); seg.querySelectorAll('button').forEach((x) => x.classList.remove('active')); b.classList.add('active'); });
       seg.appendChild(b);
     });
@@ -234,9 +240,11 @@ export function mountHub() {
     const st = h.stats() || {};
     const today = st.todayMinutes != null ? st.todayMinutes : (st.days && st.days[0] && st.days[0].minutes);
     const grid = el('div', { class: 'hub-stats' });
+    // 口径与「统计」页一致：当日有阅读即计入连续天数；与书架契约卡片的「连续打卡」（需达标）不同，
+    // 标签上写清避免用户以为两个数字矛盾。
     [
       ['今日时长', today != null ? today + ' 分' : '—'],
-      ['累计天数', st.streak != null ? st.streak + ' 天' : '—'],
+      ['连续阅读', st.streak != null ? st.streak + ' 天' : '—'],
     ].forEach(([k, v]) => {
       const c = el('div', { class: 'hub-stat' });
       c.appendChild(el('strong', { text: String(v) }));
@@ -274,5 +282,5 @@ export function mountHub() {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  return { setOpen, switchTab, _test: { TABS } };
+  return { setOpen, switchTab, _test: { TABS, THEMES } };
 }

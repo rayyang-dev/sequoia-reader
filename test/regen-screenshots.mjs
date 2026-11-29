@@ -118,7 +118,7 @@ await page.evaluateOnNewDocument(() => {
     }));
   }
   const settings = JSON.parse(ls.getItem('inkreader:settings') || '{}');
-  settings.shelfGroupByTag = q.get('group') === '1';
+  settings.shelfGroupByCat = q.get('group') === '1';
   if (typeof settings.checkinGoalMin !== 'number') settings.checkinGoalMin = 10;
   ls.setItem('inkreader:settings', JSON.stringify(settings));
 });

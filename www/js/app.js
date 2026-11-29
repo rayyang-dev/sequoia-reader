@@ -20,7 +20,7 @@ import { createGazeEngine } from './gaze.js';
 import { mountReaderPro } from './pro.js';
 import { mountReaderPlus } from './plus.js';
 import { readingTimeTick } from './plus-core.js';
-import { mountStatsDashboard } from './stats.js';
+import { mountStatsDashboard, dayMs, streak as readingStreak, dateKeyOf } from './stats.js';
 import { mountReaderNexus } from './nexus.js';
 import { mountHub } from './hub.js';
 import { mountDailyPact } from './daily-pact.js';
@@ -142,6 +142,10 @@ const LEGAL_CONTENT = {
 };
 
 // ---------- 状态 ----------
+// 当前生效的 SW 缓存名：由 sw.js 的 INK_SW_ACTIVATED 消息实时同步（唯一真源在 sw.js）。
+// 旧版这里写死 'inkreader-v11' 传给 plus 做「清理旧缓存」的保留名单，sw 已升到 v30 却没同步，
+// 导致点一次清理就把当前缓存删掉。现在从消息取，且 plus.js 另按版本号兜底，双重防线。
+let activeSwCacheName = 'inkreader-v31';
 let settings = loadSettings();
 // 主题仅保留 ink / simple（竹简已移除）；旧版本残留的 theme 值统一回退到默认墨水风
 if (!THEMES.some((t) => t.id === settings.theme)) {
@@ -770,7 +774,9 @@ function updateProgress() {
   // 沉浸态随顶栏一起隐藏。
   const topbarLoc = $('topbar-loc');
   if (topbarLoc) topbarLoc.textContent = `第${pi + 1}/${total}页`;
-  $('progress').textContent = `第${ci + 1}/${currentBook.chapters.length}章 · 第${pi + 1}/${total}页 · ${pct.toFixed(0)}%`;
+  // 底部中间只留章节与页码，不再重复百分比：左下 plus-meta 显示「约剩 X 分钟」，
+  // 右下 chip 的 #pro-pct 是唯一的百分比来源（沉浸态隐藏控制条时也常驻可见）。
+  $('progress').textContent = `第${ci + 1}/${currentBook.chapters.length}章 · 第${pi + 1}/${total}页`;
   if (pro) pro.refresh(); // 常驻进度条（控制条隐藏时也看得见）
   if (plus) plus.onProgress({ pct, ci, pi, pages: total, chapterCount: currentBook.chapters.length });
 }
@@ -2532,7 +2538,17 @@ function createProLayer() {
       isOn: () => !!(plus && plus.state().ttsOn),
     },
     autoMode: (mode) => { if (pro && pro.setMode) pro.setMode(mode); },
-    stats: () => loadStats(),
+    autoModeNow: () => settings.autoMode || 'off', // 工具箱翻页 tab 高亮当前模式
+    // 工具箱统计 tab：loadStats() 是原始按日对象（{date:{byBook,checkin}}），
+    // 旧版直接透传导致 hub.js 读 todayMinutes/streak 恒为 undefined，两格永远显示「—」。
+    // 这里用 stats.js 的纯函数补出派生值；口径为「有阅读即算连续」，与统计页一致。
+    stats: () => {
+      const raw = loadStats();
+      return {
+        todayMinutes: Math.floor(dayMs(raw, dateKeyOf(new Date())) / 60000),
+        streak: readingStreak(raw),
+      };
+    },
     toast: (msg) => showToast(msg),
   };
 
@@ -2609,7 +2625,7 @@ function createPlusLayer() {
     setCover: setBookCover,
     getAllBooks,
     restoreBooks: restoreBooksFromBackup,
-    swCacheName: 'inkreader-v11', // 与 sw.js CACHE 保持一致
+    swCacheName: () => activeSwCacheName, // getter：始终返回当前生效的缓存名（由 SW 消息同步）
   });
 
   const proBefore = turn.getBeforeTurn();
@@ -2717,6 +2733,7 @@ function init() {
     // WebView 进程被保留时吞掉第二次更新，导致用户一直跑着旧 app.js。
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (!e.data || e.data.type !== 'INK_SW_ACTIVATED') return;
+      if (e.data.cache) activeSwCacheName = e.data.cache; // 同步给 plus 的清理逻辑
       const key = 'inkreader:sw-cache';
       let prev = null;
       try { prev = localStorage.getItem(key); localStorage.setItem(key, e.data.cache); } catch (err) {}
