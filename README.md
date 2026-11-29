@@ -15,7 +15,7 @@
 | ![分组书架](docs/screenshots/03-shelf-grouped.png) | ![设置·AI](docs/screenshots/04b-settings-ai.png) |
 
 <p align="center">
-  <a href="https://github.com/rayyang-dev/ink-reader/releases"><img src="https://img.shields.io/badge/APK-下载-brightgreen" alt="APK"/></a>
+  <a href="https://github.com/rayyang-dev/sequoia-reader/releases/latest"><img src="https://img.shields.io/badge/APK-下载-brightgreen" alt="APK"/></a>
   <img src="https://img.shields.io/badge/platform-Android%20%2F%20HarmonyOS%20%2F%20PWA-blue" alt="platform"/>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="license"/>
   <img src="https://img.shields.io/badge/format-EPUB%20%7C%20PDF%20%7C%20TXT%20%7C%20MOBI%20%7C%20FB2%20%7C%20HTML%20%7C%20DOCX-orange" alt="format"/>
@@ -224,8 +224,8 @@ v1.1.18 把产品路线图整批落地。所有能力收敛到独立的 `js/plus
 
 ### Android APK（推荐）
 
-前往 **[Releases](https://github.com/rayyang-dev/ink-reader/releases)** 下载 `Sequoia-release.apk`（已签名发布版，推荐）或 `Sequoia-debug.apk`（调试版），
-在手机上允许「未知来源」安装即可。无需登录、无后台联网。
+前往 **[Releases](https://github.com/rayyang-dev/sequoia-reader/releases/latest)** 下载最新版 `Metasequoia-vX-release.apk`（已签名发布版，当前最新为 **v1.5.7**），
+在手机上允许「未知来源」安装即可。无需登录、无后台联网。每日阅读提醒、权限说明等见对应版本的 Release 说明。
 
 > 鸿蒙 NEXT（纯血）已移除 AOSP，**安卓 APK 无法原生安装**；若通过兼容容器（如卓易通）运行，文件选择器可用性取决于容器实现（已做兼容性加固，见下方「鸿蒙 NEXT」）。更稳妥的方式是安装下面的原生 .hap。
 
