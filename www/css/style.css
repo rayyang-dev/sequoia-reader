@@ -742,9 +742,15 @@ body[data-noindent="1"] .measure-page p { text-indent: 0; }
   background: var(--bar-bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  overflow: hidden;
+  /* Plus 的查词/摘录/复制已并入本条，最多 8 个按钮；窄屏横向可滚动，
+     不再让按钮被 overflow:hidden 直接裁掉。滚动条隐藏，保持原视觉。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
+.sel-bar::-webkit-scrollbar { display: none; }
 .sel-bar button {
+  flex: 0 0 auto;
   border: none;
   background: transparent;
   color: var(--bar-fg);

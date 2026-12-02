@@ -178,7 +178,7 @@ export function mountReaderPro(ctx) {
     const reader = $('reader');
     if (!reader || reader.classList.contains('hidden')) return '阅读器未打开';
     if (document.hidden) return '应用已切到后台';
-    if (document.querySelector('.panel.open')) return '面板已打开';
+    if (document.querySelector('.panel.open, #hub-root.hub-on')) return '面板已打开';
     if ($('pro-panel').classList.contains('pro-on')) return '设置面板已打开';
     if ($('pro-guide').classList.contains('pro-on')) return '首次引导中';
     const sel = window.getSelection && window.getSelection();

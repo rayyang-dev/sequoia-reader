@@ -118,7 +118,23 @@ function esc(s) {
 
 export function mountReaderPlus(ctx) {
   const config = Object.assign({}, DEFAULTS, readLS(LS.config, {}));
+  // 阅读目标只有一份口径：store.js 的 settings.checkinGoalMin（设置页「每日阅读目标」滑块）。
+  // 旧版 Plus 自带 dailyGoalMin=20，与打卡阈值 10 并存，导致「目标环 20 / 打卡 10 / 提醒 10」三套数字。
+  // 这里优先读注入的 settings；仅当 ctx 未提供时才回退旧的 config.dailyGoalMin，保证独立单测可跑。
+  const goalMin = () => {
+    const s = ctx.getSettings && ctx.getSettings();
+    const v = Number(s && s.checkinGoalMin);
+    return v > 0 ? v : (Number(config.dailyGoalMin) || 10);
+  };
+
   const saveConfig = (k, v) => { config[k] = v; writeLS(LS.config, config); };
+  // 备份恢复后从 localStorage 重建配置快照（否则导入的 plus 设置被旧 config 遮蔽，
+  // 且后续 saveConfig 会把旧值写回）。只改内存对象，不触碰 DOM 与事件。
+  const reloadConfig = () => {
+    const fresh = Object.assign({}, DEFAULTS, readLS(LS.config, {}));
+    Object.keys(config).forEach((k) => delete config[k]);
+    Object.assign(config, fresh);
+  };
 
   const root = document.createElement('div');
   root.id = 'plus-root';
@@ -204,8 +220,8 @@ export function mountReaderPlus(ctx) {
             <div class="plus-goal-title">今日阅读目标</div>
             <div id="plus-goal-detail">—</div>
             <div class="plus-row plus-compact"><span>目标</span><div class="plus-ctl">
-              <input id="plus-goal-min" type="range" min="5" max="120" step="5" />
-              <span id="plus-goal-val" class="plus-val">20 分钟</span>
+              <input id="plus-goal-min" type="range" min="1" max="60" step="1" />
+              <span id="plus-goal-val" class="plus-val">10 分钟</span>
             </div></div>
           </div>
         </div>
@@ -219,6 +235,22 @@ export function mountReaderPlus(ctx) {
       </div>
     </div>`;
   document.body.appendChild(root);
+
+  // 划词工具条去重：Plus 的「查词 / 摘录 / 复制」原本装在独立的 #plus-selbar，
+  // 选中文字时与主 #sel-bar 同时弹出、互相遮挡。这里把按钮 DOM 直接移进主工具条，
+  // ID 和后面的事件绑定都不变，只换父节点；Plus 旧壳保留但不显示，便于整层回退。
+  // 必须在 root 插入 DOM 之后执行：#plus-selbar 的按钮是 root.innerHTML 生成的，
+  // 提前执行会拿到 null 而静默跳过（本轮实测踩过）。
+  (function mergeSelBar() {
+    const main = $('sel-bar');
+    const plus = $('plus-selbar');
+    if (!main || !plus) return;
+    ['plus-sel-lookup', 'plus-sel-excerpt', 'plus-sel-copy'].forEach((id) => {
+      const b = $(id);
+      if (b && b.parentNode === plus) main.appendChild(b);
+    });
+    plus.classList.add('hidden');
+  })();
 
   // 入口按钮挂到已有的 #pro-chip：复用其避让逻辑，不再新增一块可能遮挡控制条的浮层
   const entry = document.createElement('button');
@@ -412,7 +444,7 @@ export function mountReaderPlus(ctx) {
     const ok = core.acceptGazeSignal({
       enabled: config.gazeIntent,
       phase: gazePhase,
-      panelOpen: !!document.querySelector('.panel.open, #pro-panel.pro-on, #plus-panel:not(.hidden)'),
+      panelOpen: !!document.querySelector('.panel.open, #hub-root.hub-on, #pro-panel.pro-on, #plus-panel:not(.hidden)'),
       selection: !!(sel && !sel.isCollapsed && sel.toString().trim()),
       hidden: document.hidden,
       now: now(), lastManualTurnAt, lastAcceptedAt: lastAcceptedGazeAt,
@@ -730,7 +762,7 @@ export function mountReaderPlus(ctx) {
         });
         const books = Array.isArray(data.books) ? data.books : [];
         if (ctx.restoreBooks) ctx.restoreBooks(books);
-        ctx.showToast && ctx.showToast(`已恢复 ${books.length} 本书，建议重启应用使设置完全生效`);
+        ctx.showToast && ctx.showToast(`已恢复 ${books.length} 本书及本机设置、进度`);
         closePanel();
       } catch (e) { ctx.showToast && ctx.showToast('恢复失败：' + e.message); }
     });
@@ -775,16 +807,17 @@ export function mountReaderPlus(ctx) {
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const day = stats[key] || { byBook: {}, checkin: false };
     const totalMs = Object.keys(day.byBook || {}).reduce((s, k) => s + (day.byBook[k] || 0), 0);
-    const goalMs = (Number(config.dailyGoalMin) || 20) * 60000;
+    const goal = goalMin();
+    const goalMs = goal * 60000;
     const pct = clamp(Math.round(totalMs / goalMs * 100), 0, 100);
     $('plus-goal-pct').textContent = pct + '%';
     $('plus-goal-ring').style.setProperty('--pct', pct + '%');
-    $('plus-goal-detail').textContent = `已读 ${Math.round(totalMs / 60000)} / ${config.dailyGoalMin} 分钟${day.checkin ? ' · 今日已打卡 ✓' : ''}`;
+    $('plus-goal-detail').textContent = `已读 ${Math.round(totalMs / 60000)} / ${goal} 分钟${day.checkin ? ' · 今日已打卡 ✓' : ''}`;
     if (pct >= 100) {
       const done = readLS(LS.goalDone, {});
       if (!done[key]) {
         done[key] = true; writeLS(LS.goalDone, done);
-        ctx.showToast && ctx.showToast(`今日阅读目标达成 ✓（${config.dailyGoalMin} 分钟）`);
+        ctx.showToast && ctx.showToast(`今日阅读目标达成 ✓（${goal} 分钟）`);
       }
     }
     const remain = core.estimateRemainingMinutes({ pct: lastPct, totalChars, readChars, effectiveMs });
@@ -828,18 +861,17 @@ export function mountReaderPlus(ctx) {
   function onSelectionChange() {
     clearTimeout(selTimer);
     selTimer = setTimeout(() => {
+      // 工具条已并入主 #sel-bar：这里只更新 selText 供三个 Plus 动作使用，
+      // 不再弹出第二套浮条。原 #plus-selbar 空壳永远隐藏（CSS 兜底）。
       const bar = $('plus-selbar');
+      if (bar) bar.classList.add('hidden');
       const sel = window.getSelection && window.getSelection();
-      if (!bar || !sel || sel.isCollapsed || !document.body.classList.contains('reader-active')) { if (bar) bar.classList.add('hidden'); return; }
+      if (!sel || sel.isCollapsed || !document.body.classList.contains('reader-active')) return;
       const text = String(sel.toString() || '').trim();
-      if (!text || text.length > 200 || !sel.rangeCount) { bar.classList.add('hidden'); return; }
+      if (!text || text.length > 200 || !sel.rangeCount) return;
       if (sel.getRangeAt(0).startContainer && sel.getRangeAt(0).startContainer.nodeType === 1 &&
-          sel.getRangeAt(0).startContainer.closest && sel.getRangeAt(0).startContainer.closest('#plus-panel')) { bar.classList.add('hidden'); return; }
+          sel.getRangeAt(0).startContainer.closest && sel.getRangeAt(0).startContainer.closest('#plus-panel')) return;
       selText = text;
-      const r = sel.getRangeAt(0).getBoundingClientRect();
-      bar.style.left = clamp(r.left + r.width / 2 - 90, 8, window.innerWidth - 190) + 'px';
-      bar.style.top = Math.max(8, r.top - 48) + 'px';
-      bar.classList.remove('hidden');
     }, 180);
   }
   document.addEventListener('selectionchange', onSelectionChange);
@@ -954,11 +986,15 @@ export function mountReaderPlus(ctx) {
     if (n !== twoPageNow) { twoPageNow = n; ctx.onLayoutModeChange && ctx.onLayoutModeChange(); }
   });
   // 阅读目标
-  $('plus-goal-min').value = String(config.dailyGoalMin);
-  $('plus-goal-val').textContent = config.dailyGoalMin + ' 分钟';
+  $('plus-goal-min').value = String(goalMin());
+  $('plus-goal-val').textContent = goalMin() + ' 分钟';
   $('plus-goal-min').addEventListener('input', (e) => {
-    saveConfig('dailyGoalMin', Number(e.target.value));
-    $('plus-goal-val').textContent = config.dailyGoalMin + ' 分钟';
+    const v = Number(e.target.value);
+    // 写回共享设置：设置页滑块、打卡阈值、每日契约提醒、Plus 目标环同步生效。
+    // 同时保留旧 config 字段的写入，回退到旧版逻辑时用户调整仍不丢失。
+    saveConfig('dailyGoalMin', v);
+    if (ctx.setSettings) ctx.setSettings({ checkinGoalMin: v });
+    $('plus-goal-val').textContent = goalMin() + ' 分钟';
     renderStats();
   });
   // 章末停 / 会话恢复
@@ -1002,6 +1038,7 @@ export function mountReaderPlus(ctx) {
   // ---------------- 对外 API（app.js 只通过这些方法挂钩子） ----------------
   return {
     config, core,
+    reloadConfig, // 备份恢复后重建配置快照
     onOpenBook, onExit, onPageRendered, onProgress, onTurn,
     onGazeStatus, acceptGazeSignal, beforeAutoTurn,
     shouldRegal, countThisTick,

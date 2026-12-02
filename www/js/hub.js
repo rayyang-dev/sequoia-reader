@@ -254,8 +254,9 @@ export function mountHub() {
     s.appendChild(grid);
     const more = el('button', { type: 'button', class: 'hub-secondary', text: '查看完整统计 →' });
     more.addEventListener('click', () => {
-      const nav = document.querySelector('[data-nav="stats"]');
-      setOpen(false); if (nav) nav.click();
+      // 统计页入口只有 data-view="stats"（底部 Tab），旧选择器 data-nav="stats" 不存在，
+      // 导致这个按钮只关面板、从不跳转。改为走 app.js 注入的 showView 更稳，不依赖 DOM 选择器。
+      setOpen(false); h.showView('stats');
     });
     s.appendChild(more);
     body.appendChild(s);

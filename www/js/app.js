@@ -5,7 +5,7 @@ import {
   loadProgress, saveProgress, getProgress,
   loadBookmarks, saveBookmarks,
   loadHighlights, saveHighlights, loadFavorites, saveFavorites,
-  addReadingTime, loadStats,
+  addReadingTime, loadStats, invalidateCaches,
 } from './store.js';
 import { paginateChapter, chapterCharCount } from './paginate.js';
 import { parseTxt, parseEpub, parsePdf, parseMobi, parseFb2, parseHtml, parseDocx } from './importers.js';
@@ -673,6 +673,10 @@ async function setBookCover(bookId, dataUrl) {
   renderShelf();
 }
 function restoreBooksFromBackup(books) {
+  // 备份里的 inkreader:* 已被 plus.js 直接写入 localStorage，必须先清掉模块级缓存，
+  // 否则 loadSettings/loadProgress/loadStats 仍返回旧对象，且 pagehide 回写会覆盖导入结果。
+  invalidateCaches();
+  if (plus && plus.reloadConfig) plus.reloadConfig(); // Plus 层也有自己的配置快照
   (books || []).forEach((b) => { if (b && b.id) putBook(b); });
   settings = loadSettings();
   applySettings();
@@ -1912,8 +1916,8 @@ function startReadingTimer() {
     if (dt <= 0) return;
     if (document.hidden) return; // 后台不计时，避免回到前台时跳变
     if ($('reader').classList.contains('hidden')) return;
-    // 与 plus.js 的面板判定保持同一口径：目录/书签/AI 面板、阅读工具箱、Pro 设置面板
-    if (document.querySelector('.panel.open, #plus-panel:not(.hidden), #pro-panel.pro-on')) return;
+    // 与 plus.js / pro.js 的面板判定保持同一口径：目录/书签/AI 面板、统一工具箱、Plus/Pro 面板
+    if (document.querySelector('.panel.open, #hub-root.hub-on, #plus-panel:not(.hidden), #pro-panel.pro-on')) return;
     const effective = plus ? plus.countThisTick(dt) : true;
     const countedMs = readingTimeTick({ mode: READING_TIME_MODE, dt, effective });
     if (countedMs <= 0) return;
@@ -2526,7 +2530,9 @@ function createProLayer() {
     setLayout: (k, v) => {
       if (!(k in settings)) return;
       settings[k] = v; saveSettings(settings); applySettings();
-      if (['fontSize', 'lineHeight', 'margin', 'paragraphSpacing', 'letterSpacing', 'justify', 'firstLineIndent'].includes(k)) {
+      // theme 会切换字体栈（style.css 里 simple 强制 sans-serif），字宽变化必须重分页，
+      // 否则当前页沿用旧字体的分页缓存，出现末行截断或大片留白。
+      if (['fontSize', 'lineHeight', 'margin', 'paragraphSpacing', 'letterSpacing', 'justify', 'firstLineIndent', 'theme'].includes(k)) {
         scheduleRepaginate();
       }
     },
@@ -2550,6 +2556,9 @@ function createProLayer() {
       };
     },
     toast: (msg) => showToast(msg),
+    // 工具箱「查看完整统计」跳转：hub.js 拿到的是 __INK_HUB 本身，
+    // 缺这个方法时按钮只会关面板不切视图（旧实现用不存在的 data-nav 选择器，同样无效）。
+    showView: (v) => showView(v),
   };
 
   // ---------- 低电量自动省电守卫 ----------
@@ -2603,6 +2612,7 @@ function createPlusLayer() {
       return { highlights: h[id] || [], favorites: f[id] || [], bookmarks: bm[id] || [] };
     },
     getSettings: () => settings,
+    setSettings: (patch) => { Object.assign(settings, patch || {}); saveSettings(settings); applySettings(); },
     applyLayout: (ov) => { Object.assign(settings, ov || {}); applySettings(); saveSettings(settings); },
     jumpToResult: (ciTarget, quote) => jumpToChapterOrQuote(ciTarget, quote),
     jumpToChapter: (ciTarget) => jumpToChapterOrQuote(ciTarget, ''),

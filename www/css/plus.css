@@ -61,9 +61,13 @@ body[data-theme="night"] {
   font-size: 12px; white-space: nowrap;
 }
 #plus-session { top: 54px; left: 50%; transform: translateX(-50%); max-width: 92vw; }
-#plus-endstop { bottom: 76px; left: 50%; transform: translateX(-50%); max-width: 94vw; }
-#plus-selbar { z-index: 62; padding: 4px 6px; }
-#plus-ttsbar { bottom: 14px; left: 50%; transform: translateX(-50%); }
+/* 底部三层浮条垂直分层，避免互相遮挡：chip(8~54) → TTS(58~100) → 章末停(108~150) */
+#plus-endstop { bottom: 108px; left: 50%; transform: translateX(-50%); max-width: 94vw; }
+/* 按钮已 DOM 合并进主 #sel-bar，本壳只作回退占位，绝不单独弹出遮挡 */
+#plus-selbar { z-index: 62; padding: 4px 6px; display: none !important; }
+/* 朗读浮条居中上移，避开右下 #pro-chip（工具入口，实际宽约 141px，
+   固定 right 避让在窄屏仍会重叠）。层级：chip → TTS → 章末停。 */
+#plus-ttsbar { bottom: 58px; left: 50%; transform: translateX(-50%); max-width: 94vw; }
 #plus-session span, #plus-endstop span, #plus-tts-state {
   overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
 }

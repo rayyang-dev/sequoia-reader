@@ -269,6 +269,21 @@ if (typeof window !== 'undefined') {
   window.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 }
 
+/**
+ * 备份恢复专用：清空全部模块级内存缓存，让随后的 loadSettings/loadProgress/loadStats
+ * 从刚写入的 localStorage 重新读取。
+ * 背景：这些缓存是为了热路径性能加的，但导入备份直接写 localStorage 后缓存仍是旧对象，
+ * 更糟的是 pagehide/visibilitychange 的 flushSettings() 会把旧 settingsCache 回写，
+ * 把刚导入的设置永久覆盖。必须在 restoreBooks 之前调用。
+ */
+export function invalidateCaches() {
+  if (settingsPersistTimer) { clearTimeout(settingsPersistTimer); settingsPersistTimer = null; }
+  settingsCache = null;
+  progressCache = null;
+  statsMemory = null;
+  lastStatsPersist = 0;
+}
+
 // 进度热路径优化：原 saveProgress() 每次都 loadProgress()（解析整份进度 JSON）再整体写回，
 // 翻页越频繁序列化成本越高。改为内存缓存：读取走内存对象（零解析），写入仍即时落盘（不丢阅读位置）。
 let progressCache = null;

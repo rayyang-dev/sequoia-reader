@@ -54,6 +54,8 @@ const appSrc = fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8');
 const hubSrc = fs.readFileSync(path.join(ROOT, 'js/hub.js'), 'utf8');
 const hubCss = fs.readFileSync(path.join(ROOT, 'css/hub.css'), 'utf8');
 const plusSrc = fs.readFileSync(path.join(ROOT, 'js/plus.js'), 'utf8');
+const plusCss = fs.readFileSync(path.join(ROOT, 'css/plus.css'), 'utf8');
+const styleCss = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8');
 const assets = (sw.match(/const ASSETS = \[([\s\S]*?)\];/) || [])[1] || '';
 const reuse = (sw.match(/const REUSE = \[([\s\S]*?)\]\.concat/) || [])[1] || '';
 const cv = Number((sw.match(/const CACHE = 'inkreader-v(\d+)'/) || [])[1]);
@@ -75,6 +77,20 @@ step('底部 progress 不再重复百分比', /\$\('progress'\)\.textContent = `
 // 面板高度稳定 + 窄屏标签自适应，切 tab 不再跳动/不被挤出滚动条
 step('面板设 min-height 稳定高度', /min-height: min\(58vh, 460px\)/.test(hubCss));
 step('分类标签 flex 自适应收缩（不撑出横向滚动）', /flex: 1 1 0; min-width: 0/.test(hubCss));
+
+// 本轮修复的源码级断言
+step('工具箱 showView 已接线（完整统计按钮不再只关面板）',
+  /showView: \(v\) => showView\(v\)/.test(appSrc) && /h\.showView\('stats'\)/.test(hubSrc));
+step('Plus 目标环读共享 checkinGoalMin（消除 10/20 分钟双口径）',
+  /const goalMin = \(\) =>/.test(plusSrc) && /s && s\.checkinGoalMin/.test(plusSrc) && !/config\.dailyGoalMin\) \* 60000/.test(plusSrc));
+step('Plus 目标滑块与主设置页同范围（1-60 / step 1）',
+  /id="plus-goal-min" type="range" min="1" max="60" step="1"/.test(plusSrc));
+step('划词按钮并入主工具条（不再双条并存遮挡）',
+  /\['plus-sel-lookup', 'plus-sel-excerpt', 'plus-sel-copy'\]/.test(plusSrc) && /main\.appendChild\(b\)/.test(plusSrc) && /#plus-selbar \{[^}]*display: none !important/.test(plusCss));
+step('主工具条窄屏可横向滚动（不裁掉新增按钮）',
+  /\.sel-bar \{[\s\S]*?overflow-x: auto/.test(styleCss));
+step('TTS 浮条垂直分层避让右下工具 chip', /#plus-ttsbar \{[^}]*bottom: 58px/.test(plusCss) && /#plus-endstop \{[^}]*bottom: 108px/.test(plusCss));
+step('工具入口触控区 40px', /#hub-entry\.hub-entry \{[\s\S]*?min-height: 40px/.test(hubCss));
 
 const ctx = await browser.createBrowserContext();
 const page = await ctx.newPage();
@@ -216,6 +232,46 @@ try {
     return { active: btns.filter((b) => b.classList.contains('active')).map((b) => b.textContent.trim()), total: btns.length };
   });
   step('翻页分类高亮且仅高亮一个当前模式', flipState.active.length === 1 && flipState.total === 3, flipState);
+
+  // 划词工具条：Plus 三个按钮应已 DOM 并入主 #sel-bar，独立壳隐藏
+  const selBar = await page.evaluate(() => ({
+    main: Array.from(document.querySelectorAll('#sel-bar button')).map((b) => b.id),
+    plusHidden: document.getElementById('plus-selbar').classList.contains('hidden'),
+  }));
+  step('划词工具条只有一套（Plus 按钮已并入 #sel-bar）',
+    ['plus-sel-lookup', 'plus-sel-excerpt', 'plus-sel-copy'].every((id) => selBar.main.includes(id)) && selBar.plusHidden, selBar);
+
+  // 底部浮层互不遮挡：TTS 浮条底边高于 chip 顶边；chip 触控高度 ≥40px
+  const overlap = await page.evaluate(() => {
+    const bar = document.getElementById('plus-ttsbar');
+    const chip = document.getElementById('pro-chip');
+    bar.classList.remove('hidden');
+    const a = bar.getBoundingClientRect();
+    const b = chip.getBoundingClientRect();
+    bar.classList.add('hidden');
+    return { barBottom: Math.round(a.bottom), chipTop: Math.round(b.top), chipH: Math.round(b.height) };
+  });
+  step('TTS 浮条不遮挡右下工具 chip', overlap.barBottom <= overlap.chipTop + 1, overlap);
+  step('工具入口触控高度 ≥40px', overlap.chipH >= 40, overlap);
+
+  // 最后验证「查看完整统计」跳转（会离开阅读器，放在所有阅读器内测试之后）
+  await page.evaluate(() => document.getElementById('hub-entry').click());
+  await wait(150);
+  await page.evaluate(() => {
+    const t = Array.from(document.querySelectorAll('.hub-tab')).find((b) => b.dataset.tab === 'stats');
+    if (t) t.click();
+  });
+  await wait(150);
+  await page.evaluate(() => {
+    const b = Array.from(document.querySelectorAll('#hub-panel button')).find((x) => x.textContent.includes('查看完整统计'));
+    if (b) b.click();
+  });
+  await wait(300);
+  const jumped = await page.evaluate(() => ({
+    statsVisible: !document.getElementById('view-stats').classList.contains('hidden'),
+    hubOff: !document.getElementById('hub-root').classList.contains('hub-on'),
+  }));
+  step('统计分类「查看完整统计」跳转统计页（showView 接线）', jumped.statsVisible && jumped.hubOff, jumped);
 
   step('无 JS 运行时报错', errors.length === 0, errors);
 } catch (e) {

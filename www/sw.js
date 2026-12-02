@@ -50,8 +50,12 @@
 // 不再删在用缓存）、app.js 缓存名改由 SW 消息同步、hub.js 统计/翻页 tab 补数据接线与当前态、
 // daily-pact.js 通知文案跟随打卡阈值。变更的 app.js/plus.js/plus-core.js/hub.js/daily-pact.js
 // 本就不在 REUSE，仍须 +1 触发页面重载。
-const CACHE = 'inkreader-v31';
-const PREV_CACHE = 'inkreader-v30';
+// v32：备份恢复缓存失效并重建 Plus 配置快照；统计页跳转补 showView 接线；目标口径统一到
+// settings.checkinGoalMin（Plus 目标环/滑块与设置页同范围）；划词按钮并入主 sel-bar 消除双浮条；
+// TTS 浮条水平避让工具 chip；工具入口触控区 40px。变更的 app.js/plus.js/pro.js/store.js、
+// css/style.css/css/plus.css/css/hub.css 均不在 REUSE，仍须 +1 触发页面重载取包内新版。
+const CACHE = 'inkreader-v32';
+const PREV_CACHE = 'inkreader-v31';
 // 巨大的、永不改变的第三方库走 cache-first（首次拉取后固化）；
 // 应用自身脚本/css 走 network-first，永远取 APK 内最新，杜绝旧缓存覆盖新代码。
 const VENDOR = [
